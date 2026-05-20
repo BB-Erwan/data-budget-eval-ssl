@@ -6,6 +6,9 @@ __pycache__/
 # data files
 data/
 
+#vs code settings
+.vscode/
+
 # C extensions
 *.so
 
