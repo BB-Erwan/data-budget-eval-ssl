@@ -58,7 +58,7 @@ Success criterion: provide an evaluation framework that minimizes bias and highl
 
 For context, we keep a reference set of error rates reported in original SSL papers under the standard $T=2^{20}$ iteration-based protocol. These numbers are not re-run in this repository; they are treated as historical baselines and contrasted with our controlled-budget results.
 
-The supervised line is our own re-run. We deliberately do not attempt to re-run the SSL methods at $T=2^{20}$ on our hardware: doing so on a single RTX~5060~Ti would require weeks of GPU time per configuration and is orthogonal to the artefact's goal.
+The supervised line is our own re-run. We deliberately do not attempt to re-run the SSL methods at $T=2^{20}$ on our hardware: doing so on a single RTX 5060 Ti would require weeks of GPU time per configuration and is orthogonal to the artefact's goal.
 
 Proposed follow-up:
 - Perform a dedicated compute-backed audit of the original $2^{20}$ numbers.
