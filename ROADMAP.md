@@ -53,3 +53,16 @@ Success criterion: provide an evaluation framework that minimizes bias and highl
 2. Extend to additional datasets (external validation of conclusions).
 3. Extend to additional architectures (result generalization).
 4. Formalize a stricter fairness protocol as a long-term project standard.
+
+## 5. Audit Standard-Protocol $T=2^{20}$ Baselines
+
+For context, we keep a reference set of error rates reported in original SSL papers under the standard $T=2^{20}$ iteration-based protocol. These numbers are not re-run in this repository; they are treated as historical baselines and contrasted with our controlled-budget results.
+
+The supervised line is our own re-run. We deliberately do not attempt to re-run the SSL methods at $T=2^{20}$ on our hardware: doing so on a single RTX~5060~Ti would require weeks of GPU time per configuration and is orthogonal to the artefact's goal.
+
+Proposed follow-up:
+- Perform a dedicated compute-backed audit of the original $2^{20}$ numbers.
+- Re-run a subset of methods under the exact historical protocol when sufficient GPU resources are available.
+- Quantify deviations between reproduced and originally reported values with confidence intervals.
+
+Success criterion: validate the reliability of historical $T=2^{20}$ baselines while preserving the current artefact's controlled-budget focus.
