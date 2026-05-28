@@ -1,18 +1,18 @@
 """
 Wide Residual Networks (WRN) — PyTorch
 =======================================
-Implémentation fidèle au papier original :
+Faithful implementation of the original paper:
   "Wide Residual Networks" — Zagoruyko & Komodakis, BMVC 2016
   https://arxiv.org/abs/1605.07146
  
-Architecture (pré-activation, BN → ReLU → Conv) :
-  - Bloc de base  : BN → ReLU → Conv(3×3) → BN → ReLU → [Dropout] → Conv(3×3)
-  - Skip connection avec projection 1×1 si les dimensions changent
-  - 3 groupes de blocs larges (largeur × k)
+Architecture (pre-activation, BN → ReLU → Conv):
+    - Basic block: BN → ReLU → Conv(3×3) → BN → ReLU → [Dropout] → Conv(3×3)
+    - Skip connection with 1×1 projection when dimensions change
+    - 3 wide block groups (width × k)
   - Global average pooling → FC
  
-Notation du papier : WRN-{depth}-{widen_factor}
-  Exemples courants : WRN-28-10, WRN-40-4, WRN-16-8
+Paper notation: WRN-{depth}-{widen_factor}
+    Common examples: WRN-28-10, WRN-40-4, WRN-16-8
 """
  
 import math
@@ -22,14 +22,14 @@ import torch.nn.functional as F
  
  
 # ---------------------------------------------------------------------------
-# Bloc résiduel de base (pré-activation)
+# Basic residual block (pre-activation)
 # ---------------------------------------------------------------------------
  
 class BasicBlock(nn.Module):
     """
-    Bloc B(3,3) du papier : deux convolutions 3×3 avec pré-activation.
-    Le dropout (optionnel) est placé entre les deux convolutions,
-    exactement comme dans le code original de Zagoruyko.
+    Paper block B(3,3): two 3×3 convolutions with pre-activation.
+    Optional dropout is placed between the two convolutions,
+    matching the original Zagoruyko implementation.
     """
  
     def __init__(self, in_channels: int, out_channels: int,
@@ -47,17 +47,17 @@ class BasicBlock(nn.Module):
         self.conv2    = nn.Conv2d(out_channels, out_channels, kernel_size=3,
                                   stride=1, padding=1, bias=False)
  
-        # Projection 1×1 si la dimension change (stride ou nombre de canaux)
+        # 1×1 projection when dimensions change (stride or channel count)
         self.shortcut = None
         if stride != 1 or in_channels != out_channels:
             self.shortcut = nn.Conv2d(in_channels, out_channels, kernel_size=1,
                                       stride=stride, bias=False)
  
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Pré-activation
+        # Pre-activation
         out = self.relu1(self.bn1(x))
  
-        # Skip connection calculée depuis la sortie pré-activation
+        # Skip connection computed from the pre-activation output
         shortcut = self.shortcut(out) if self.shortcut is not None else x
  
         out = self.conv1(out)
@@ -70,13 +70,13 @@ class BasicBlock(nn.Module):
  
  
 # ---------------------------------------------------------------------------
-# Groupe de blocs (NetworkBlock dans le code original)
+# Block group (NetworkBlock in the original code)
 # ---------------------------------------------------------------------------
  
 class NetworkBlock(nn.Module):
     """
-    Empilement de `num_blocks` BasicBlock avec le même nombre de canaux.
-    Seul le premier bloc peut avoir stride > 1 (sous-échantillonnage).
+    Stack of `num_blocks` BasicBlocks with the same channel width.
+    Only the first block can have stride > 1 (downsampling).
     """
  
     def __init__(self, num_blocks: int, in_channels: int, out_channels: int,
@@ -102,14 +102,14 @@ class NetworkBlock(nn.Module):
  
 class WideResNet(nn.Module):
     """
-    WRN-{depth}-{widen_factor} pour CIFAR-10 / CIFAR-100.
+    WRN-{depth}-{widen_factor} for CIFAR-10 / CIFAR-100.
  
-    Paramètres
+    Parameters
     ----------
-    depth         : profondeur totale (doit vérifier (depth - 4) % 6 == 0)
-    widen_factor  : facteur d'élargissement k
-    num_classes   : nombre de classes de sortie (10 ou 100 pour CIFAR)
-    dropout_rate  : taux de dropout dans chaque bloc (0 = désactivé)
+    depth         : total depth (must satisfy (depth - 4) % 6 == 0)
+    widen_factor  : widening factor k
+    num_classes   : number of output classes (10 or 100 for CIFAR)
+    dropout_rate  : dropout rate in each block (0 = disabled)
     """
  
     def __init__(self, depth: int = 28, widen_factor: int = 10,
@@ -117,19 +117,19 @@ class WideResNet(nn.Module):
         super().__init__()
  
         assert (depth - 4) % 6 == 0, \
-            f"La profondeur doit vérifier (depth - 4) % 6 == 0, reçu {depth}."
+            f"Depth must satisfy (depth - 4) % 6 == 0, got {depth}."
  
-        n = (depth - 4) // 6          # nombre de blocs par groupe
+        n = (depth - 4) // 6          # number of blocks per group
         k = widen_factor
  
-        # Largeurs des 3 groupes : [16, 16·k, 32·k, 64·k]
+        # Widths of the 3 groups: [16, 16·k, 32·k, 64·k]
         nChannels = [16, 16 * k, 32 * k, 64 * k]
  
-        # Première convolution 3×3 (pas de BN avant, contrairement aux blocs)
+        # First 3×3 convolution (no BN before it, unlike residual blocks)
         self.conv1 = nn.Conv2d(3, nChannels[0], kernel_size=3,
                                stride=1, padding=1, bias=False)
  
-        # Trois groupes de blocs larges
+        # Three wide block groups
         self.block1 = NetworkBlock(n, nChannels[0], nChannels[1],
                                    stride=1, dropout_rate=dropout_rate)
         self.block2 = NetworkBlock(n, nChannels[1], nChannels[2],
@@ -137,16 +137,16 @@ class WideResNet(nn.Module):
         self.block3 = NetworkBlock(n, nChannels[2], nChannels[3],
                                    stride=2, dropout_rate=dropout_rate)
  
-        # BN + ReLU finale (pré-activation : les blocs ne terminent pas par BN)
+        # Final BN + ReLU (pre-activation: residual blocks do not end with BN)
         self.bn_final   = nn.BatchNorm2d(nChannels[3])
         self.relu_final = nn.ReLU(inplace=True)
  
-        # Classificateur
+        # Classifier
         self.fc = nn.Linear(nChannels[3], num_classes)
  
         self.nChannels = nChannels
  
-        # Initialisation des poids (He / Kaiming)
+        # Weight initialization (He / Kaiming)
         self._initialize_weights()
  
     # ------------------------------------------------------------------
@@ -173,7 +173,3 @@ class WideResNet(nn.Module):
         out = out.view(out.size(0), -1)
         return self.fc(out)
  
-    # ------------------------------------------------------------------
-    def count_parameters(self) -> int:
-        """Retourne le nombre de paramètres entraînables."""
-        return sum(p.numel() for p in self.parameters() if p.requires_grad)
