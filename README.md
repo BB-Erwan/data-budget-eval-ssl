@@ -6,8 +6,6 @@ Companion repository of the RRPR 2026 paper (ICPR 2026 workshop, Track 2 "RR Res
 > *An Open, Hardware-Independent Protocol for Reproducible Data-Budget Evaluation of Semi-Supervised Learning Methods.*
 > Reproducible Research in Pattern Recognition (RRPR 2026), Springer LNCS, to appear.
 
-Archived version of this repository: https://doi.org/10.5281/zenodo.24837946
-
 Iteration counts hide how much data an SSL method actually consumes. This repository logs the number of
 processed samples $N_{processed} = T \cdot B_l \cdot (1 + \alpha\mu)$ alongside the iteration counter, and compares
 methods under a **common data budget** instead of a common number of iterations.
