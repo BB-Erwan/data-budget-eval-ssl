@@ -185,3 +185,17 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# Paper: private correspondence (contains a Meteor access token) and LaTeX build files
+paper/correspondence/
+paper/**/*.aux
+paper/**/*.bbl
+paper/**/*.blg
+paper/**/*.log
+paper/**/*.out
+
+# PDFs (paper, figures, guides) are not versioned
+*.pdf
+
+# Paper sources stay local until publication
+paper/
+figures/

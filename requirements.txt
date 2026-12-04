@@ -1,10 +1,14 @@
-# Core dependencies used by notebooks and imported local modules
-matplotlib
-numpy
-scikit-learn
-torch
-torchvision
+# Python >= 3.11
+# Minimal versions. Tested with: torch 2.12.1 (CUDA 13.0), torchvision 0.27.1,
+# numpy 2.4.4, scikit-learn 1.9.0, matplotlib 3.11.0 on an RTX 5060 Ti.
+# Blackwell GPUs (RTX 50xx) need torch >= 2.7 built with CUDA >= 12.8: install
+# the CUDA build matching your driver from https://pytorch.org/get-started/locally/
+torch>=2.7
+torchvision>=0.22
+numpy>=1.26
+scikit-learn>=1.3
+matplotlib>=3.7
 
-# Notebook runtime
-jupyterlab
-ipykernel
+# Notebook runtime (only needed for the .ipynb notebooks; the .py scripts do not use it)
+jupyterlab>=4.0
+ipykernel>=6.0

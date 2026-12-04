@@ -1,163 +1,102 @@
-# Rethinking SSL Evaluation
+# Reproducible Data-Budget Evaluation of Semi-Supervised Learning
 
-Companion repository for an AI workshop submission on semi-supervised learning (SSL) evaluation under controlled labeling budgets.
+Companion repository of the RRPR 2026 paper (ICPR 2026 workshop, Track 2 "RR Results"):
 
-This project compares classical SSL training schemes on CIFAR-10 and SVHN with a shared backbone and a budget-aware evaluation protocol:
+> E. Bertrand-Bonvillain, Y. Nasser, F. Ros.
+> *An Open, Hardware-Independent Protocol for Reproducible Data-Budget Evaluation of Semi-Supervised Learning Methods.*
+> Reproducible Research in Pattern Recognition (RRPR 2026), Springer LNCS, to appear.
 
-- Full Supervised (reference upper bound)
-- Supervised with labeled-only subset
-- MixMatch : https://arxiv.org/abs/1905.02249
-- FixMatch : https://arxiv.org/abs/2001.07685
-- SequenceMatch : https://arxiv.org/abs/2310.15787
-- Variants with $\mu=1$ for tighter unlabeled-to-labeled ratios
+Archived version of this repository: https://doi.org/10.5281/zenodo.24837946
 
-## Why This Repo
+Iteration counts hide how much data an SSL method actually consumes. This repository logs the number of
+processed samples $N_{processed} = T \cdot B_l \cdot (1 + \alpha\mu)$ alongside the iteration counter, and compares
+methods under a **common data budget** instead of a common number of iterations.
 
-Many SSL comparisons focus only on final accuracy. This repository emphasizes the trajectory under constrained supervision, including:
+Methods (WideResNet-28-2, same optimiser and schedule for all):
 
-- test accuracy and weighted F1 over training
-- explicit budget tracking per iteration
-- aligned experimental structure across datasets and methods
+- Supervised on the labeled subset only, and fully supervised reference (CIFAR-10, SVHN)
+- MixMatch: https://arxiv.org/abs/1905.02249
+- FixMatch: https://arxiv.org/abs/2001.07685 (standard $\mu=7$ and $\mu=1$)
+- SequenceMatch: https://arxiv.org/abs/2310.15787 (standard $\mu=7$ and $\mu=1$)
 
-The goal is to make method-to-method comparisons easier to audit and reproduce.
+Datasets and label regimes: CIFAR-10 (40 / 250 / 4000), SVHN (40 / 250 / 1000), STL-10 (40 / 1000).
+Three runs per configuration (seeds 0, 1, 2).
 
-## Roadmap
-
-The medium-term roadmap is documented in `ROADMAP.md`.
-
-Planned extensions are grouped into four main tracks:
-
-- Evaluate more SSL methods under the same budget-aware protocol
-- Evaluate more datasets with aligned low/medium/high label regimes
-- Evaluate additional backbones beyond WideResNet-28-2
-- Further refine fairness criteria (compute/time control, variance analysis, confidence intervals)
-
-Suggested priority order:
-
-1. Add methods first (fastest impact)
-2. Extend to more datasets
-3. Extend to more architectures
-4. Formalize stricter fairness protocol as a long-term standard
-
-## Repository Layout
-
-```text
-.
-|- datasets.py            # Dataset wrappers for labeled/unlabeled splits and transforms
-|- utils.py               # Evaluation utilities (accuracy, weighted F1, dataset stats)
-|- wideresnet2.py         # WideResNet implementation used across experiments
-|- CIFAR-10/
-|  |- Full_Sup.ipynb
-|  |- Sup_labeled_only.ipynb
-|  |- MixMatch.ipynb
-|  |- FixMatch.ipynb
-|  |- FixMatch_mu_1.ipynb
-|  |- SequenceMatch.ipynb
-|  |- SequenceMatch_mu_1.ipynb
-|  |- Results.ipynb
-|- SVHN/
-|  |- Full_Sup.ipynb
-|  |- Sup_labeled_only.ipynb
-|  |- MixMatch.ipynb
-|  |- FixMatch.ipynb
-|  |- FixMatch_mu_1.ipynb
-|  |- SequenceMatch.ipynb
-|  |- SequenceMatch_mu_1.ipynb
-|  |- Results.ipynb
-|- STL-10/
-   |- Sup_labeled_only.ipynb
-   |- MixMatch.ipynb
-   |- FixMatch.ipynb
-   |- FixMatch_mu_1.ipynb
-   |- SequenceMatch.ipynb
-   |- SequenceMatch_mu_1.ipynb
-   |- Results.ipynb
-```
-
-## Experimental Setup (At a Glance)
-
-- Backbone: WideResNet-28-2
-- Datasets: CIFAR-10, SVHN
-- Metrics: weighted F1, accuracy
-- Typical label regimes used in our experiments:
-	- CIFAR-10: 40, 250, 4000 labeled examples
-	- SVHN: 40, 250, 1000 labeled examples
-- Unlabeled ratio $\mu$:
-	- Standard runs: $\mu=7$
-	- Ablation runs: $\mu=1$
-
-## Quick Start
-
-### 1) Create environment
+## Quick start
 
 ```bash
 conda create -n ssl-eval python=3.11 -y
 conda activate ssl-eval
-pip install -r requirements.txt
+pip install -r requirements.txt   # install the CUDA build of torch matching your GPU first if needed
 ```
 
-### 2) Launch notebooks
+### Regenerate the paper's figures and error table (no GPU, a few seconds)
+
+All raw logs are versioned in `<dataset>/results/`. This rebuilds Figs. 1-4 (vector PDF) and prints the
+error rates of the paper's results table:
 
 ```bash
-jupyter lab
+python make_figures.py            # writes figures/fig1.pdf ... fig4.pdf
 ```
 
-### 3) Run experiments
+### Re-run the experiments
 
-Run notebooks inside either dataset folder:
+Each method exists both as a notebook (`<dataset>/<method>.ipynb`) and as a script with the same code
+(`<dataset>/<method>.py`). Scripts can be launched from any folder:
 
-- `CIFAR-10/*.ipynb`
-- `SVHN/*.ipynb`
-
-Suggested order per dataset:
-
-1. `Full_Sup.ipynb`
-2. `Sup_labeled_only.ipynb` (CIFAR-10)
-3. `MixMatch.ipynb`
-4. `FixMatch.ipynb`
-5. `FixMatch_mu_1.ipynb`
-6. `SequenceMatch.ipynb`
-7. `SequenceMatch_mu_1.ipynb`
-8. `Results.ipynb`
-
-## Dataset Normalization Statistics
-
-Each notebook uses pre-computed per-channel mean and std for normalization. For CIFAR-10 the hardcoded values are:
-
-```python
-mean = torch.tensor([0.4914, 0.4822, 0.4465])
-std  = torch.tensor([0.2023, 0.1994, 0.2010])
+```bash
+python CIFAR-10/FixMatch.py --labels 250          # 3 runs, seeds 0, 1, 2
+python SVHN/SequenceMatch_mu_1.py --labels 1000 --runs 1
+python CIFAR-10/Full_Sup.py                       # fully supervised reference (no --labels)
 ```
 
-If you want to recompute these from the training split yourself, uncomment the three lines at the top of `CIFAR-10/FixMatch_mu_1.ipynb` (and analogous notebooks):
+- Datasets are downloaded by torchvision into `<dataset>/data/` on first use (git-ignored).
+- Each run writes `<dataset>/results/<dataset>_<labels>_labels_run_<r>/<method>.json`.
+- **An existing JSON is never overwritten: the run is skipped.** To re-run a configuration, move or delete
+  its JSON first (or work on a copy of the repository) and keep the logs shipped with the paper.
+- Methods and their per-dataset iteration budgets (Table 2 of the paper) are fixed inside each script.
 
-```python
-from utils import compute_mean_std
-loader = DataLoader(train_ds, batch_size=128, shuffle=False, num_workers=2)
-mean, std = compute_mean_std(loader)
+Available scripts per dataset folder: `Sup_labeled_only`, `MixMatch`, `FixMatch`, `FixMatch_mu_1`,
+`SequenceMatch`, `SequenceMatch_mu_1`, and `Full_Sup` (CIFAR-10 and SVHN only).
+
+### Notebooks
+
+`jupyter lab`, then open any notebook in `CIFAR-10/`, `SVHN/` or `STL-10/`; set `num_labeled` in the
+training cell. `Results.ipynb` in each folder plots the logs interactively.
+After editing a notebook, run `python notebooks_to_scripts.py` to regenerate the matching `.py` scripts.
+
+## Repository layout
+
+```text
+.
+|- datasets.py              # dataset wrappers for labeled/unlabeled splits and transforms
+|- utils.py                 # evaluation (accuracy, weighted F1), dataset statistics
+|- wideresnet2.py           # WideResNet-28-2
+|- make_figures.py          # paper figures + error table from the JSON logs
+|- notebooks_to_scripts.py  # exports the training notebooks to <dataset>/<method>.py
+`- CIFAR-10/ SVHN/ STL-10/  # one notebook + one script per method, Results.ipynb, results/ (JSON logs)
 ```
 
-`compute_mean_std` is implemented in `utils.py`. Replace the hardcoded tensors with the returned values before running any subsequent cells.
+## Log format
 
-## Outputs and Logging
+Each JSON file holds three aligned lists: `budget` (processed batches of $B_l=64$ samples, i.e.
+$N_{processed}/64$), `test_acc` and `test_f1` (weighted F1), evaluated every 1500 / 900 / 700 batches on
+CIFAR-10 / SVHN / STL-10. Runs stopped for divergence (accuracy below 11% for five consecutive
+evaluations) are padded with their last values up to the full budget.
 
-Pre-computed results are already available inside each dataset's `results/` folder:
+## Normalisation statistics
 
-- `CIFAR-10/results/` — runs for 40, 250, and 4000 labeled examples (3 runs each) plus full supervision
-- `SVHN/results/` — runs for 40, 250, and 1000 labeled examples (3 runs each) plus full supervision
-- `STL-10/results/` — runs for 40 and 1000 labeled examples (3 runs each)
+Per-channel mean/std are hard-coded at the top of each notebook/script (CIFAR-10:
+`mean = [0.4914, 0.4822, 0.4465]`, `std = [0.2023, 0.1994, 0.2010]`). They can be recomputed with
+`utils.compute_mean_std`.
 
-Each JSON file contains per-iteration budget, test F1, and test accuracy traces. `Results.ipynb` in each dataset folder aggregates and plots these.
+## Reproducibility notes
 
-If you rerun experiments, keep run naming consistent so aggregation notebooks can discover all runs.
-
-## Reproducibility Notes
-
-- Use the same random seed policy across methods.
-- Keep augmentation definitions unchanged when comparing methods.
-- Compare methods at matched budget points, not only final epoch.
-- Torch CUDA wheels in `requirements.txt` are hardware-dependent; adjust if your local CUDA/runtime differs.
+- Splits: `torch.manual_seed(r)` then `torch.randperm`; the first `num_labeled` indices are labeled. The same
+  split is used by every method for a given run.
+- Results are hardware-independent in budget, not bit-exact: GPU non-determinism can change the last digits.
+- Roadmap of planned extensions (more methods, datasets, backbones, audit of the $2^{20}$ protocol): `ROADMAP.md`.
 
 ## License
 
-This project is released under the Apache-2.0 License. See `LICENSE`.
+Apache-2.0. See `LICENSE`.
