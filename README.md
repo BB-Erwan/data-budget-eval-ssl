@@ -40,12 +40,12 @@ python make_figures.py            # writes figures/fig1.pdf ... fig4.pdf
 ### Re-run the experiments
 
 Each method exists both as a notebook (`<dataset>/<method>.ipynb`) and as a script with the same code
-(`<dataset>/<method>.py`). Scripts can be launched from any folder:
+(`scripts/<dataset>/<method>.py`). Scripts can be launched from any folder:
 
 ```bash
-python CIFAR-10/FixMatch.py --labels 250          # 3 runs, seeds 0, 1, 2
-python SVHN/SequenceMatch_mu_1.py --labels 1000 --runs 1
-python CIFAR-10/Full_Sup.py                       # fully supervised reference (no --labels)
+python scripts/CIFAR-10/FixMatch.py --labels 250          # 3 runs, seeds 0, 1, 2
+python scripts/SVHN/SequenceMatch_mu_1.py --labels 1000 --runs 1
+python scripts/CIFAR-10/Full_Sup.py                       # fully supervised reference (no --labels)
 ```
 
 - Datasets are downloaded by torchvision into `<dataset>/data/` on first use (git-ignored).
@@ -54,7 +54,7 @@ python CIFAR-10/Full_Sup.py                       # fully supervised reference (
   its JSON first (or work on a copy of the repository) and keep the logs shipped with the paper.
 - Methods and their per-dataset iteration budgets (Table 2 of the paper) are fixed inside each script.
 
-Available scripts per dataset folder: `Sup_labeled_only`, `MixMatch`, `FixMatch`, `FixMatch_mu_1`,
+Available scripts in each `scripts/<dataset>/` folder: `Sup_labeled_only`, `MixMatch`, `FixMatch`, `FixMatch_mu_1`,
 `SequenceMatch`, `SequenceMatch_mu_1`, and `Full_Sup` (CIFAR-10 and SVHN only).
 
 ### Notebooks
@@ -71,8 +71,9 @@ After editing a notebook, run `python notebooks_to_scripts.py` to regenerate the
 |- utils.py                 # evaluation (accuracy, weighted F1), dataset statistics
 |- wideresnet2.py           # WideResNet-28-2
 |- make_figures.py          # paper figures + error table from the JSON logs
-|- notebooks_to_scripts.py  # exports the training notebooks to <dataset>/<method>.py
-`- CIFAR-10/ SVHN/ STL-10/  # one notebook + one script per method, Results.ipynb, results/ (JSON logs)
+|- notebooks_to_scripts.py  # exports the training notebooks to scripts/<dataset>/<method>.py
+|- scripts/                 # one script per method and dataset, generated from the notebooks
+`- CIFAR-10/ SVHN/ STL-10/  # one notebook per method, Results.ipynb, results/ (JSON logs)
 ```
 
 ## Log format

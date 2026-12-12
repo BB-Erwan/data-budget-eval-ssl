@@ -10,7 +10,7 @@ Read `README.md` first; this file only lists what an agent needs to reproduce re
 1. **Check the paper's numbers (no GPU, seconds):** `python make_figures.py`. It prints the minimum
    error-rate table (compare with the results table of the paper) and writes
    `figures/fig*.pdf`.
-2. **Re-run one configuration:** `python <DATASET>/<METHOD>.py --labels N [--runs R]` with
+2. **Re-run one configuration:** `python scripts/<DATASET>/<METHOD>.py --labels N [--runs R]` with
    DATASET in {CIFAR-10, SVHN, STL-10}, METHOD in {Sup_labeled_only, MixMatch, FixMatch, FixMatch_mu_1,
    SequenceMatch, SequenceMatch_mu_1, Full_Sup (no --labels; CIFAR-10/SVHN only)}, N in
    CIFAR-10 {40, 250, 4000}, SVHN {40, 250, 1000}, STL-10 {40, 1000}.

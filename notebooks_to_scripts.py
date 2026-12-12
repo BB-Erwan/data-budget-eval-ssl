@@ -1,9 +1,9 @@
 """Export every training notebook (<dataset>/<method>.ipynb) to a plain Python
-script next to it (<dataset>/<method>.py).
+script (scripts/<dataset>/<method>.py).
 
 The code cells are copied verbatim; the only changes are that the hard-coded
 `num_labeled` and `num_runs` become the --labels and --runs command-line
-arguments, and that the script runs from its own folder (as the notebook
+arguments, and that the script runs from the dataset folder (as the notebook
 does). Re-run this after editing a notebook so both stay identical.
 
 Usage:  python notebooks_to_scripts.py
@@ -23,7 +23,7 @@ import os
 parser = argparse.ArgumentParser(description="{desc}")
 {labels_arg}parser.add_argument("--runs", type=int, default=3, help="number of runs; run r uses torch.manual_seed(r), r = 0..runs-1")
 args = parser.parse_args()
-os.chdir(os.path.dirname(os.path.abspath(__file__)))  # data/ and results/ are relative to the dataset folder
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "{dataset}"))  # data/ and results/ are relative to the dataset folder
 
 '''
 LABELS_ARG = 'parser.add_argument("--labels", type=int, required=True, help="number of labeled samples, e.g. {choices}")\n'
@@ -44,13 +44,15 @@ def export(nb_path):
     assert n_lab == (0 if full_sup else 1), f"{nb_path}: unexpected `num_labeled = N` lines ({n_lab})"
 
     py_name = name.replace(".ipynb", ".py")
-    py_rel = f"{dataset}/{py_name}"
+    py_rel = f"scripts/{dataset}/{py_name}"
     header = HEADER.format(
-        nb=f"{dataset}/{name}", py=py_rel,
+        nb=f"{dataset}/{name}", py=py_rel, dataset=dataset,
         usage="[--runs 3]" if full_sup else "--labels N [--runs 3]",
         desc=f"{name[:-6]} on {dataset}" + (" (all labels)" if full_sup else ""),
         labels_arg="" if full_sup else LABELS_ARG.format(choices=CHOICES[dataset]))
-    with open(os.path.join(folder, py_name), "w", encoding="utf-8", newline="\n") as f:
+    out_dir = os.path.join(ROOT, "scripts", dataset)
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, py_name), "w", encoding="utf-8", newline="\n") as f:
         f.write(header + code.rstrip() + "\n")
     print("wrote", py_rel)
 

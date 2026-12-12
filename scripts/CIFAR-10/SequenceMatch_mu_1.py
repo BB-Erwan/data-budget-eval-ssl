@@ -1,13 +1,13 @@
-# Auto-generated from STL-10/SequenceMatch.ipynb by notebooks_to_scripts.py -- edit the notebook, then re-export.
-# Usage (from any folder):  python STL-10/SequenceMatch.py --labels N [--runs 3]
+# Auto-generated from CIFAR-10/SequenceMatch_mu_1.ipynb by notebooks_to_scripts.py -- edit the notebook, then re-export.
+# Usage (from any folder):  python scripts/CIFAR-10/SequenceMatch_mu_1.py --labels N [--runs 3]
 import argparse
 import os
 
-parser = argparse.ArgumentParser(description="SequenceMatch on STL-10")
-parser.add_argument("--labels", type=int, required=True, help="number of labeled samples, e.g. 40 or 1000")
+parser = argparse.ArgumentParser(description="SequenceMatch_mu_1 on CIFAR-10")
+parser.add_argument("--labels", type=int, required=True, help="number of labeled samples, e.g. 40, 250 or 4000")
 parser.add_argument("--runs", type=int, default=3, help="number of runs; run r uses torch.manual_seed(r), r = 0..runs-1")
 args = parser.parse_args()
-os.chdir(os.path.dirname(os.path.abspath(__file__)))  # data/ and results/ are relative to the dataset folder
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "CIFAR-10"))  # data/ and results/ are relative to the dataset folder
 
 import torch
 import torch.nn as nn
@@ -21,15 +21,14 @@ sys.path.append("../")
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 num_classes = 10
 
-# Load the STL-10 dataset
-train_ds = torchvision.datasets.STL10(root='./data', split='train', download=True, transform=transforms.Resize((32, 32)))
-unlabeled_ds_orig = torchvision.datasets.STL10(root='./data', split='unlabeled', download=True, transform=transforms.Resize((32, 32)))
-test_ds = torchvision.datasets.STL10(root='./data', split='test', download=True, transform=transforms.Resize((32, 32)))
+# Load the CIFAR-10 dataset
+train_ds = torchvision.datasets.CIFAR10(root='./data', train=True, download=True)
+test_ds = torchvision.datasets.CIFAR10(root='./data', train=False, download=True)
 
-print(f"Training samples: {len(train_ds)}, Unlabeled samples: {len(unlabeled_ds_orig)}, Test samples: {len(test_ds)}")
+print(f"Training samples: {len(train_ds)}, Test samples: {len(test_ds)}")
 
-mean = torch.tensor([0.4409, 0.4279, 0.3868])
-std = torch.tensor([0.2309, 0.2262, 0.2237])
+mean = torch.tensor([0.4914, 0.4822, 0.4465])
+std = torch.tensor([0.2023, 0.1994, 0.2010])
 
 class RandomRangAugment(transforms.RandAugment):
     def __init__(self, num_ops=2):
@@ -129,17 +128,11 @@ for run in range(num_runs):
 
     # Create datasets and dataloaders
     labeled_ds = TransformedDataset(Subset(train_ds, labeled_indices), weak_transform)
-    # conctanenate the unlabeled dataset with the unlabeled split of the original dataset to ensure we have the correct number of unlabeled samples
-    unlabeled_ds_concat = torch.utils.data.ConcatDataset([
-        Subset(train_ds, unlabeled_indices),
-        unlabeled_ds_orig
-    ])
-    unlabeled_ds = UnlabeledDataset(unlabeled_ds_concat, weak_transform, medium_transform, strong_transform)
-
+    unlabeled_ds = UnlabeledDataset(Subset(train_ds, unlabeled_indices), weak_transform, medium_transform, strong_transform)
 
     # Create dataloaders
     batch_size = 64
-    mu = 7
+    mu = 1
     labeled_loader = DataLoader(labeled_ds, batch_size=batch_size, shuffle=True)
     unlabeled_loader = DataLoader(unlabeled_ds, batch_size=batch_size*mu, shuffle=True)
     test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False)
@@ -150,17 +143,17 @@ for run in range(num_runs):
 
     # Define the model
     model = WideResNet(depth=28, widen_factor=2, num_classes=num_classes).to(device)
-    max_steps = 1_490  # Equivalent to 20 epochs on the full dataset with batch size 64
+    max_steps = 19_530  # Equivalent to 100 epochs on the full dataset with batch size 64
     optimizer = torch.optim.SGD(model.parameters(), lr=0.03, momentum=0.9, weight_decay=5e-4, nesterov=True)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max_steps)
 
     # Settings
-    method_name = "SequenceMatch"
-    name_of_experiment = f"stl10_{num_labeled}_labels_run_{run+1}"
+    method_name = "SequenceMatch_mu_1"
+    name_of_experiment = f"cifar10_{num_labeled}_labels_run_{run+1}"
 
     if os.path.exists(f"results/{name_of_experiment}/{method_name}.json"):
         print(f"Results for {name_of_experiment} already exist. Skipping saving to avoid overwriting.")
-        continue # this will skip the rest of the training loop and move to the next run
+        break # this will skip the rest of the training loop and move to the next run
 
     # Metrics to track
     metrics = {
@@ -173,7 +166,7 @@ for run in range(num_runs):
     tau = 0.95
     T = 0.5
     budget_per_iteration = 1 + 3 * mu  # 1 batch of labeled + 3 batches of unlabeled (weak + medium + strong)
-    test_budget_period = 700  # Evaluate on test set every 700 batches seen
+    test_budget_period = 1500  # Evaluate on test set every 1500 batches seen
 
     # Training loop
     current_budget = 0
@@ -228,7 +221,6 @@ for run in range(num_runs):
         loss_unsup = loss_w_m + loss_m_s + loss_w_s  + loss_consistency 
 
         loss = loss_sup + loss_unsup
-        
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
@@ -253,10 +245,10 @@ for run in range(num_runs):
             with open(f"results/{name_of_experiment}/{method_name}.json", "w") as f:
                 json.dump(metrics, f, indent=4)
 
-            # Early stopping if divergence is detected (accuracy does not go above 11% for 5 consecutive evaluations)
-            early_stopping = (num_labeled == 40) and len(metrics["test_acc"]) > 5 and all(acc < 0.11 for acc in metrics["test_acc"][-6:-1])
+            # Early stopping if divergence is detected (accuracy stagnating around 10% for 5 consecutive evaluations)
+            early_stopping = (num_labeled == 40) and len(metrics["test_acc"]) > 5 and all(acc < 0.11 for acc in metrics["test_acc"][-5:])
             if early_stopping:
-                print(f"Early stopping at step {step+1} due to accuracy stagnating.")
+                print(f"Early stopping at step {step+1} due to potential divergence (accuracy stagnating around 10%).")
                 
                 # Fill the remaining metrics with the last known values until max_steps
                 for remaining_step in range(step+1, max_steps):

@@ -1,13 +1,12 @@
-# Auto-generated from SVHN/Sup_labeled_only.ipynb by notebooks_to_scripts.py -- edit the notebook, then re-export.
-# Usage (from any folder):  python SVHN/Sup_labeled_only.py --labels N [--runs 3]
+# Auto-generated from SVHN/Full_Sup.ipynb by notebooks_to_scripts.py -- edit the notebook, then re-export.
+# Usage (from any folder):  python scripts/SVHN/Full_Sup.py [--runs 3]
 import argparse
 import os
 
-parser = argparse.ArgumentParser(description="Sup_labeled_only on SVHN")
-parser.add_argument("--labels", type=int, required=True, help="number of labeled samples, e.g. 40, 250 or 1000")
+parser = argparse.ArgumentParser(description="Full_Sup on SVHN (all labels)")
 parser.add_argument("--runs", type=int, default=3, help="number of runs; run r uses torch.manual_seed(r), r = 0..runs-1")
 args = parser.parse_args()
-os.chdir(os.path.dirname(os.path.abspath(__file__)))  # data/ and results/ are relative to the dataset folder
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "SVHN"))  # data/ and results/ are relative to the dataset folder
 
 import torch
 import torch.nn as nn
@@ -30,16 +29,6 @@ print(f"Training samples: {len(train_ds)}, Test samples: {len(test_ds)}")
 mean = torch.tensor([0.4377, 0.4438, 0.4728])
 std = torch.tensor([0.1980, 0.2010, 0.1970])
 
-class RandomRangAugment(transforms.RandAugment):
-    def __init__(self, num_ops=2):
-        super().__init__(num_ops=num_ops)
-
-    def __call__(self, img):
-        # just randaugment with random magnitude
-        self.magnitude = torch.randint(0, self.num_magnitude_bins, (1,)).item()
-        img = super().__call__(img)
-        return img
-
 norm_transform = transforms.Compose([
         transforms.ToTensor(),
         transforms.Normalize(mean, std)
@@ -51,28 +40,6 @@ weak_transform = transforms.Compose([
         transforms.ToTensor(),
         transforms.Normalize(mean, std)
     ])
-
-strong_transform=transforms.Compose([
-        RandomRangAugment(num_ops=2),
-        transforms.ToTensor(),
-        transforms.Normalize(mean, std),
-        transforms.RandomErasing(),
-    ])
-
-class UnlabeledDataset(Dataset):
-    def __init__(self, dataset, weak_transform, strong_transform):
-        self.dataset = dataset
-        self.weak_transform = weak_transform
-        self.strong_transform = strong_transform
-
-    def __len__(self):
-        return len(self.dataset)
-
-    def __getitem__(self, idx):
-        x, _ = self.dataset[idx]
-        x_w = self.weak_transform(x)
-        x_s = self.strong_transform(x)
-        return x_w, x_s, idx
 
 from datasets import TransformedDataset
 from wideresnet2 import WideResNet 
@@ -87,15 +54,8 @@ test_ds = TransformedDataset(test_ds, norm_transform)
 for run in range(num_runs):
     print(f"Run {run+1}/{num_runs}")
 
-    # Init random seeds for reproducibility
-    torch.manual_seed(run)
-    num_labeled = args.labels
-    perm_indices = torch.randperm(len(train_ds))
-    labeled_indices = perm_indices[:num_labeled]
-    unlabeled_indices = perm_indices[num_labeled:]
-
     # Create datasets and dataloaders
-    labeled_ds = TransformedDataset(Subset(train_ds, labeled_indices), weak_transform)
+    labeled_ds = TransformedDataset(train_ds, weak_transform)
 
     # Create dataloaders
     batch_size = 64
@@ -112,12 +72,12 @@ for run in range(num_runs):
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max_steps)
 
     # Settings
-    method_name = "Supervised"
-    name_of_experiment = f"svhn_{num_labeled}_labels_run_{run+1}"
+    method_name = "Full_Supervised"
+    name_of_experiment = f"svhn_full_sup_run_{run+1}"
 
     if os.path.exists(f"results/{name_of_experiment}/{method_name}.json"):
         print(f"Results for {name_of_experiment} already exist. Skipping saving to avoid overwriting.")
-        continue # this will skip the rest of the training loop and move to the next run
+        break # this will skip the rest of the training loop and move to the next run
 
     # Metrics to track
     metrics = {
@@ -127,7 +87,7 @@ for run in range(num_runs):
     }
 
     # Hyperparameters
-    budget_per_iteration = 1
+    budget_per_iteration = 1  # 1 batch of labeled data per iteration
     test_budget_period = 900  # Evaluate on test set every 900 batches seen
 
     # Training loop
@@ -172,23 +132,6 @@ for run in range(num_runs):
             os.makedirs(f"results/{name_of_experiment}", exist_ok=True)
             with open(f"results/{name_of_experiment}/{method_name}.json", "w") as f:
                 json.dump(metrics, f, indent=4)
-
-            # Early stopping if divergence is detected (accuracy doesn't improve for 5 consecutive evaluations)
-            early_stopping = (num_labeled == 40) and len(metrics["test_acc"]) > 5 and all(metrics["test_acc"][-1] <= acc for acc in metrics["test_acc"][-6:-1])
-            if early_stopping:
-                print(f"Early stopping at step {step+1} due to accuracy stagnating.")
-                
-                # Fill the remaining metrics with the last known values until max_steps
-                for remaining_step in range(step+1, max_steps):
-                    current_budget += budget_per_iteration
-                    if current_budget % test_budget_period < budget_per_iteration:
-                        metrics["test_f1"].append(metrics["test_f1"][-1])  # Append last known F1
-                        metrics["test_acc"].append(metrics["test_acc"][-1])  # Append last known accuracy
-                        metrics["budget"].append(current_budget)
-                # Save the final metrics after early stopping
-                with open(f"results/{name_of_experiment}/{method_name}.json", "w") as f:
-                    json.dump(metrics, f, indent=4)
-                break 
 
         elif step+1 == max_steps: # Final evaluation at the end of training
             f1, acc = evaluate_f1_and_accuracy(model, test_loader, device)

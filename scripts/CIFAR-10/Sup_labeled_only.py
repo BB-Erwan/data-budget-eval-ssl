@@ -1,13 +1,13 @@
-# Auto-generated from CIFAR-10/FixMatch_mu_1.ipynb by notebooks_to_scripts.py -- edit the notebook, then re-export.
-# Usage (from any folder):  python CIFAR-10/FixMatch_mu_1.py --labels N [--runs 3]
+# Auto-generated from CIFAR-10/Sup_labeled_only.ipynb by notebooks_to_scripts.py -- edit the notebook, then re-export.
+# Usage (from any folder):  python scripts/CIFAR-10/Sup_labeled_only.py --labels N [--runs 3]
 import argparse
 import os
 
-parser = argparse.ArgumentParser(description="FixMatch_mu_1 on CIFAR-10")
+parser = argparse.ArgumentParser(description="Sup_labeled_only on CIFAR-10")
 parser.add_argument("--labels", type=int, required=True, help="number of labeled samples, e.g. 40, 250 or 4000")
 parser.add_argument("--runs", type=int, default=3, help="number of runs; run r uses torch.manual_seed(r), r = 0..runs-1")
 args = parser.parse_args()
-os.chdir(os.path.dirname(os.path.abspath(__file__)))  # data/ and results/ are relative to the dataset folder
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "CIFAR-10"))  # data/ and results/ are relative to the dataset folder
 
 import torch
 import torch.nn as nn
@@ -26,10 +26,6 @@ train_ds = torchvision.datasets.CIFAR10(root='./data', train=True, download=True
 test_ds = torchvision.datasets.CIFAR10(root='./data', train=False, download=True)
 
 print(f"Training samples: {len(train_ds)}, Test samples: {len(test_ds)}")
-
-# from utils import compute_mean_std
-# loader = DataLoader(train_ds, batch_size=128, shuffle=False, num_workers=2)
-# mean,std = compute_mean_std(loader)
 
 mean = torch.tensor([0.4914, 0.4822, 0.4465])
 std = torch.tensor([0.2023, 0.1994, 0.2010])
@@ -100,27 +96,23 @@ for run in range(num_runs):
 
     # Create datasets and dataloaders
     labeled_ds = TransformedDataset(Subset(train_ds, labeled_indices), weak_transform)
-    unlabeled_ds = UnlabeledDataset(Subset(train_ds, unlabeled_indices), weak_transform, strong_transform)
 
     # Create dataloaders
     batch_size = 64
-    mu = 1
     labeled_loader = DataLoader(labeled_ds, batch_size=batch_size, shuffle=True)
-    unlabeled_loader = DataLoader(unlabeled_ds, batch_size=batch_size*mu, shuffle=True)
     test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False)
 
     # Create iterators for the dataloaders
     labeled_iter = iter(labeled_loader)
-    unlabeled_iter = iter(unlabeled_loader)
 
     # Define the model
     model = WideResNet(depth=28, widen_factor=2, num_classes=num_classes).to(device)
-    max_steps = 26_040  # Equivalent to 100 epochs on the full dataset with batch size 64
+    max_steps = 78_100  # Equivalent to 100 epochs on the full dataset with batch size 64
     optimizer = torch.optim.SGD(model.parameters(), lr=0.03, momentum=0.9, weight_decay=5e-4, nesterov=True)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max_steps)
 
     # Settings
-    method_name = "FixMatch_mu_1"
+    method_name = "Supervised"
     name_of_experiment = f"cifar10_{num_labeled}_labels_run_{run+1}"
 
     if os.path.exists(f"results/{name_of_experiment}/{method_name}.json"):
@@ -135,8 +127,7 @@ for run in range(num_runs):
     }
 
     # Hyperparameters
-    tau = 0.95
-    budget_per_iteration = 1 + 2 * mu  # 1 batch of labeled + 2 batches of unlabeled (weak + strong)
+    budget_per_iteration = 1
     test_budget_period = 1500  # Evaluate on test set every 1500 batches seen
 
     # Training loop
@@ -145,7 +136,6 @@ for run in range(num_runs):
     for step in range(max_steps):
         running_loss = 0.0
         running_loss_sup = 0.0
-        running_loss_unsup = 0.0
         model.train()
         try:
             x_l, y_l = next(labeled_iter)
@@ -153,29 +143,13 @@ for run in range(num_runs):
             labeled_iter = iter(labeled_loader)
             x_l, y_l = next(labeled_iter)
 
-        try:
-            x_u_w, x_u_s, _ = next(unlabeled_iter)
-        except StopIteration:
-            unlabeled_iter = iter(unlabeled_loader)
-            x_u_w, x_u_s, _ = next(unlabeled_iter)
-
         x_l, y_l = x_l.to(device), y_l.to(device)
-        x_u_w, x_u_s = x_u_w.to(device), x_u_s.to(device)
 
         # supervised
         logits_l = model(x_l)
         loss_sup = F.cross_entropy(logits_l, y_l)
 
-        # pseudo labels (weak) — NO GRAD
-        with torch.no_grad():
-            logits_w = model(x_u_w)
-            probs = F.softmax(logits_w, dim=1)
-            max_prob, pseudo = torch.max(probs, dim=1)
-            mask = max_prob.ge(tau).float()
-        
-        loss_unsup = (mask * F.cross_entropy(model(x_u_s), pseudo, reduction='none')).mean()
-
-        loss = loss_sup + loss_unsup
+        loss = loss_sup
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
@@ -183,7 +157,6 @@ for run in range(num_runs):
 
         running_loss += loss.item()
         running_loss_sup += loss_sup.item()
-        running_loss_unsup += loss_unsup.item()
 
         current_budget += budget_per_iteration
 
@@ -193,17 +166,17 @@ for run in range(num_runs):
             metrics["test_acc"].append(acc)
             metrics["budget"].append(current_budget)
             elapsed_time = time.time() - start_time
-            print(f"Step {step+1}/{max_steps}, Budget: {current_budget}, Loss: {running_loss:.4f}, Sup Loss: {running_loss_sup:.4f}, Unsup Loss: {running_loss_unsup:.4f}, Test F1: {f1:.4f}, Test Acc: {acc:.4f}, Elapsed Time: {elapsed_time:.2f}s", flush=True)
+            print(f"Step {step+1}/{max_steps}, Budget: {current_budget}, Loss: {running_loss:.4f}, Sup Loss: {running_loss_sup:.4f}, Test F1: {f1:.4f}, Test Acc: {acc:.4f}, Elapsed Time: {elapsed_time:.2f}s", flush=True)
 
             os.makedirs("results", exist_ok=True)
             os.makedirs(f"results/{name_of_experiment}", exist_ok=True)
             with open(f"results/{name_of_experiment}/{method_name}.json", "w") as f:
                 json.dump(metrics, f, indent=4)
 
-            # Early stopping if divergence is detected (accuracy stagnating around 10% for 5 consecutive evaluations)
-            early_stopping = (num_labeled == 40) and len(metrics["test_acc"]) > 5 and all(acc < 0.11 for acc in metrics["test_acc"][-5:])
+            # Early stopping if divergence is detected (accuracy doesn't improve for 5 consecutive evaluations)
+            early_stopping = (num_labeled == 40) and len(metrics["test_acc"]) > 5 and (all(metrics["test_acc"][-1] <= acc for acc in metrics["test_acc"][-6:-1]))
             if early_stopping:
-                print(f"Early stopping at step {step+1} due to potential divergence (accuracy stagnating around 10%).")
+                print(f"Early stopping at step {step+1} due to accuracy stagnating.")
                 
                 # Fill the remaining metrics with the last known values until max_steps
                 for remaining_step in range(step+1, max_steps):
@@ -223,7 +196,7 @@ for run in range(num_runs):
             metrics["test_acc"].append(acc)
             metrics["budget"].append(current_budget)
             elapsed_time = time.time() - start_time
-            print(f"Step {step+1}/{max_steps}, Budget: {current_budget}, Loss: {running_loss:.4f}, Sup Loss: {running_loss_sup:.4f}, Unsup Loss: {running_loss_unsup:.4f}, Test F1: {f1:.4f}, Test Acc: {acc:.4f}, Elapsed Time: {elapsed_time:.2f}s", flush=True)
+            print(f"Step {step+1}/{max_steps}, Budget: {current_budget}, Loss: {running_loss:.4f}, Sup Loss: {running_loss_sup:.4f}, Test F1: {f1:.4f}, Test Acc: {acc:.4f}, Elapsed Time: {elapsed_time:.2f}s", flush=True)
 
             os.makedirs("results", exist_ok=True)
             os.makedirs(f"results/{name_of_experiment}", exist_ok=True)
@@ -231,4 +204,4 @@ for run in range(num_runs):
                 json.dump(metrics, f, indent=4) 
 
         else:
-            print(f"Step {step+1}/{max_steps}, Budget: {current_budget}, Loss: {running_loss:.4f}, Sup Loss: {running_loss_sup:.4f}, Unsup Loss: {running_loss_unsup:.4f}", end="\r", flush=True)
+            print(f"Step {step+1}/{max_steps}, Budget: {current_budget}, Loss: {running_loss:.4f}, Sup Loss: {running_loss_sup:.4f}", end="\r", flush=True)

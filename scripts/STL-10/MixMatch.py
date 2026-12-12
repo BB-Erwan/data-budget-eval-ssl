@@ -1,13 +1,13 @@
-# Auto-generated from SVHN/MixMatch.ipynb by notebooks_to_scripts.py -- edit the notebook, then re-export.
-# Usage (from any folder):  python SVHN/MixMatch.py --labels N [--runs 3]
+# Auto-generated from STL-10/MixMatch.ipynb by notebooks_to_scripts.py -- edit the notebook, then re-export.
+# Usage (from any folder):  python scripts/STL-10/MixMatch.py --labels N [--runs 3]
 import argparse
 import os
 
-parser = argparse.ArgumentParser(description="MixMatch on SVHN")
-parser.add_argument("--labels", type=int, required=True, help="number of labeled samples, e.g. 40, 250 or 1000")
+parser = argparse.ArgumentParser(description="MixMatch on STL-10")
+parser.add_argument("--labels", type=int, required=True, help="number of labeled samples, e.g. 40 or 1000")
 parser.add_argument("--runs", type=int, default=3, help="number of runs; run r uses torch.manual_seed(r), r = 0..runs-1")
 args = parser.parse_args()
-os.chdir(os.path.dirname(os.path.abspath(__file__)))  # data/ and results/ are relative to the dataset folder
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "STL-10"))  # data/ and results/ are relative to the dataset folder
 
 import torch
 import torch.nn as nn
@@ -21,14 +21,15 @@ sys.path.append("../")
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 num_classes = 10
 
-# Load the SVHN dataset
-train_ds = torchvision.datasets.SVHN(root='./data', split='train', download=True)
-test_ds = torchvision.datasets.SVHN(root='./data', split='test', download=True)
+# Load the STL-10 dataset
+train_ds = torchvision.datasets.STL10(root='./data', split='train', download=True, transform=transforms.Resize((32, 32)))
+unlabeled_base_ds = torchvision.datasets.STL10(root='./data', split='unlabeled', download=True, transform=transforms.Resize((32, 32)))
+test_ds = torchvision.datasets.STL10(root='./data', split='test', download=True, transform=transforms.Resize((32, 32)))
 
-print(f"Training samples: {len(train_ds)}, Test samples: {len(test_ds)}")
+print(f"Training samples: {len(train_ds)}, Unlabeled samples: {len(unlabeled_base_ds)}, Test samples: {len(test_ds)}")
 
-mean = torch.tensor([0.4377, 0.4438, 0.4728])
-std = torch.tensor([0.1980, 0.2010, 0.1970])
+mean = torch.tensor([0.4409, 0.4279, 0.3868])
+std = torch.tensor([0.2309, 0.2262, 0.2237])
 
 class RandomRangAugment(transforms.RandAugment):
     def __init__(self, num_ops=2):
@@ -100,7 +101,12 @@ for run in range(num_runs):
 
     # Create datasets and dataloaders
     labeled_ds = TransformedDataset(Subset(train_ds, labeled_indices), weak_transform)
-    unlabeled_ds = UnlabeledDataset(Subset(train_ds, unlabeled_indices), weak_transform, weak_transform)
+    # conctanenate the unlabeled dataset with the unlabeled split of the original dataset to ensure we have the correct number of unlabeled samples
+    unlabeled_concat_ds = torch.utils.data.ConcatDataset([
+        Subset(train_ds, unlabeled_indices),
+        unlabeled_base_ds
+    ])
+    unlabeled_ds = UnlabeledDataset(unlabeled_concat_ds, weak_transform, weak_transform)
 
     # Create dataloaders
     batch_size = 64
@@ -115,13 +121,13 @@ for run in range(num_runs):
 
     # Define the model
     model = WideResNet(depth=28, widen_factor=2, num_classes=num_classes).to(device)
-    max_steps = 15_270  # Equivalent to 100 epochs on the full dataset with batch size 64
+    max_steps = 10_940  # Equivalent to 100 epochs on the full dataset with batch size 64
     optimizer = torch.optim.SGD(model.parameters(), lr=0.03, momentum=0.9, weight_decay=5e-4, nesterov=True)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max_steps)
 
     # Settings
     method_name = "MixMatch"
-    name_of_experiment = f"svhn_{num_labeled}_labels_run_{run+1}"
+    name_of_experiment = f"stl10_{num_labeled}_labels_run_{run+1}"
 
     if os.path.exists(f"results/{name_of_experiment}/{method_name}.json"):
         print(f"Results for {name_of_experiment} already exist. Skipping training to avoid overwriting.")
@@ -138,7 +144,7 @@ for run in range(num_runs):
     alpha = 0.75
     T = 0.5
     budget_per_iteration = 1 + 2 * mu  # 1 batch of labeled + 2 batches of unlabeled (weak + weak)
-    test_budget_period = 900  # Evaluate on test set every 900 batches seen
+    test_budget_period = 700  # Evaluate on test set every 700 batches seen
 
     # Training loop
     current_budget = 0
@@ -233,7 +239,7 @@ for run in range(num_runs):
                 json.dump(metrics, f, indent=4)
 
             # Early stopping if divergence is detected (accuracy does not go above 11% for 5 consecutive evaluations)
-            early_stopping = (num_labeled == 40) and len(metrics["test_acc"]) > 5 and all(acc <= 0.11 for acc in metrics["test_acc"][-5:])
+            early_stopping = (num_labeled == 40) and len(metrics["test_acc"]) > 5 and all(acc < 0.11 for acc in metrics["test_acc"][-6:-1])
             if early_stopping:
                 print(f"Early stopping at step {step+1} due to accuracy stagnating.")
                 
